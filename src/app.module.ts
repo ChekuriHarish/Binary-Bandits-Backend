@@ -12,16 +12,11 @@ import { Availability } from './doctors/entities/availability.entity';
       type: 'postgres',
       host: 'localhost',
       port: 5432,
-      username: 'postgres', // change if needed
-      password: 'nnrg',     // change if needed
+      username: 'postgres',
+      password: 'nnrg',
       database: 'doctor_db',
-      entities: [
-        Doctor,
-        Profile,
-        VerificationToken,
-        Availability,
-      ],
-      synchronize: true, // ✅ dev only
+      entities: [Doctor, Profile, VerificationToken, Availability],
+      synchronize: true,
     }),
     DoctorsModule,
   ],

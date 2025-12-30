@@ -13,17 +13,21 @@ export class Availability {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  //  Custom date (ex: 2025-02-10)
   @Column()
-  day: string; // Monday, Tuesday, etc.
+  date: string;
 
   @Column()
-  startTime: string; // 09:00
+  startTime: string;
 
   @Column()
-  endTime: string; // 17:00
+  endTime: string;
 
-  // 🔹 Many availabilities belong to one doctor
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+  //  Daily patient limit
+  @Column()
+  capacity: number;
+
+  //  Many availabilities belong to one doctor
   @ManyToOne(() => Doctor, (doctor) => doctor.availabilities, {
     onDelete: 'CASCADE',
   })

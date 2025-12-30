@@ -25,19 +25,19 @@ export class Doctor {
   @Column({ default: false })
   isVerified: boolean;
 
-  // 🔹 Specializations stored as array (NO separate table)
+  //  Specializations stored as array (NO separate table)
   @Column('text', { array: true, nullable: true })
   specializations: string[];
 
-  // 🔹 1 : 1 → Profile
+  //  1 : 1 → Profile
   @OneToOne(() => Profile, (profile) => profile.doctor)
   profile: Profile;
 
-  // 🔹 1 : N → Verification Tokens
+  //  1 : N → Verification Tokens
   @OneToMany(() => VerificationToken, (token) => token.doctor)
   verificationTokens: VerificationToken[];
 
-  // 🔹 1 : N → Availability
+  //  1 : N → Availability
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return
   @OneToMany(() => Availability, (availability) => availability.doctor)
   availabilities: Availability[];

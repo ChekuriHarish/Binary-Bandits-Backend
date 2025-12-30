@@ -27,7 +27,7 @@ export class DoctorsService {
     private readonly availabilityRepo: Repository<Availability>,
   ) {}
 
-  // 🔹 REGISTER DOCTOR
+  //  REGISTER DOCTOR
   async register(dto: RegisterDoctorDto): Promise<{ message: string }> {
     const existingDoctor = await this.doctorRepo.findOne({
       where: { email: dto.email },
@@ -43,7 +43,7 @@ export class DoctorsService {
       email: dto.email,
       password: hashedPassword,
       isVerified: false,
-      specializations: [], // default
+      specializations: [],
     });
 
     await this.doctorRepo.save(doctor);
@@ -62,7 +62,7 @@ export class DoctorsService {
     };
   }
 
-  // 🔹 VERIFY DOCTOR
+  //  VERIFY DOCTOR
   async verifyDoctor(tokenValue: string): Promise<{ message: string }> {
     const token = await this.tokenRepo.findOne({
       where: { token: tokenValue },
@@ -90,7 +90,7 @@ export class DoctorsService {
     return { message: 'Doctor verified successfully' };
   }
 
-  // 🔹 CREATE / UPDATE PROFILE
+  //  CREATE / UPDATE PROFILE
   async createOrUpdateProfile(
     dto: CreateProfileDto,
   ): Promise<{ message: string }> {
@@ -122,7 +122,7 @@ export class DoctorsService {
     return { message: 'Profile saved successfully' };
   }
 
-  // 🔹 ADD AVAILABILITY
+  //  ADD AVAILABILITY
   async addAvailability(
     dto: CreateAvailabilityDto,
   ): Promise<{ message: string }> {
@@ -135,14 +135,101 @@ export class DoctorsService {
     }
 
     const availability = this.availabilityRepo.create({
-      day: dto.day,
+      date: dto.date,
       startTime: dto.startTime,
       endTime: dto.endTime,
+      capacity: dto.capacity,
       doctor,
     });
 
     await this.availabilityRepo.save(availability);
 
     return { message: 'Availability added successfully' };
+  }
+
+  //  GET ALL VERIFIED DOCTORS
+  async getAllDoctors() {
+    const doctors = await this.doctorRepo.find({
+      where: { isVerified: true },
+      relations: ['profile', 'availabilities'],
+      order: { createdAt: 'DESC' },
+    });
+
+    return doctors.map((doctor) => ({
+      id: doctor.id,
+      email: doctor.email,
+      specializations: doctor.specializations,
+      profile: doctor.profile
+        ? {
+            experience: doctor.profile.experience,
+            bio: doctor.profile.bio,
+          }
+        : null,
+      availabilities: doctor.availabilities.map((a) => ({
+        date: a.date,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        capacity: a.capacity,
+      })),
+    }));
+  }
+
+  //  GET DOCTOR BY ID
+  async getDoctorById(id: string) {
+    const doctor = await this.doctorRepo.findOne({
+      where: { id, isVerified: true },
+      relations: ['profile', 'availabilities'],
+    });
+
+    if (!doctor) {
+      throw new BadRequestException('Doctor not found or not verified');
+    }
+
+    return {
+      id: doctor.id,
+      email: doctor.email,
+      specializations: doctor.specializations,
+      profile: doctor.profile
+        ? {
+            experience: doctor.profile.experience,
+            bio: doctor.profile.bio,
+          }
+        : null,
+      availabilities: doctor.availabilities.map((a) => ({
+        date: a.date,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        capacity: a.capacity,
+      })),
+    };
+  }
+
+  //  CHECK DOCTOR AVAILABILITY (capacity based)
+  async checkDoctorAvailability(doctorId: string, date: string) {
+    const availability = await this.availabilityRepo.findOne({
+      where: {
+        doctor: { id: doctorId },
+        date,
+      },
+      relations: ['doctor'],
+    });
+    if (!availability) {
+      return {
+        available: false,
+        message: 'Doctor not available on this date',
+      };
+    }
+    if (availability.capacity <= 0) {
+      return {
+        available: false,
+        message: 'Slots are full for this date',
+      };
+    }
+    return {
+      available: true,
+      remainingSlots: availability.capacity,
+      startTime: availability.startTime,
+      endTime: availability.endTime,
+    };
   }
 }

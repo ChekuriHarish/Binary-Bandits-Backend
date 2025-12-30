@@ -8,9 +8,9 @@ async function bootstrap() {
   // 🔐 Enable global validation
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true, // extra fields remove chestadi
-      forbidNonWhitelisted: true, // unknown fields unte error
-      transform: true, // DTO types correct ga transform
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
     }),
   );
 

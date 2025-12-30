@@ -20,7 +20,7 @@ export class Profile {
   @Column()
   bio: string;
 
-  // 🔹 1 : 1 relation with Doctor
+  //  1 : 1 relation with Doctor
   @OneToOne(() => Doctor, (doctor) => doctor.profile)
   @JoinColumn()
   doctor: Doctor;
