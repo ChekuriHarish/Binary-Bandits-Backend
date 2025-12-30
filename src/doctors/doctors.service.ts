@@ -4,10 +4,10 @@ import { Repository } from 'typeorm';
 import { Doctor } from './entities/doctor.entity';
 import { VerificationToken } from './entities/verification-token.entity';
 import { Profile } from './entities/profile.entity';
-import { Specialization } from './entities/specialization.entity';
+import { Availability } from './entities/availability.entity';
 import { RegisterDoctorDto } from './dto/register-doctor.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
-import { AddSpecializationDto } from './dto/add-specialization.dto';
+import { CreateAvailabilityDto } from './dto/create-availability.dto';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -23,8 +23,8 @@ export class DoctorsService {
     @InjectRepository(Profile)
     private readonly profileRepo: Repository<Profile>,
 
-    @InjectRepository(Specialization)
-    private readonly specializationRepo: Repository<Specialization>,
+    @InjectRepository(Availability)
+    private readonly availabilityRepo: Repository<Availability>,
   ) {}
 
   // 🔹 REGISTER DOCTOR
@@ -43,12 +43,12 @@ export class DoctorsService {
       email: dto.email,
       password: hashedPassword,
       isVerified: false,
+      specializations: [], // default
     });
 
     await this.doctorRepo.save(doctor);
 
     const token = this.tokenRepo.create({
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
       token: uuidv4(),
       expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       isUsed: false,
@@ -110,24 +110,21 @@ export class DoctorsService {
     if (!profile) {
       profile = this.profileRepo.create({
         experience: dto.experience,
-        consultationHours: dto.consultationHours,
         bio: dto.bio,
         doctor,
       });
     } else {
       profile.experience = dto.experience;
-      profile.consultationHours = dto.consultationHours;
       profile.bio = dto.bio;
     }
 
     await this.profileRepo.save(profile);
-
     return { message: 'Profile saved successfully' };
   }
 
-  // 🔹 ADD SPECIALIZATIONS
-  async addSpecializations(
-    dto: AddSpecializationDto,
+  // 🔹 ADD AVAILABILITY
+  async addAvailability(
+    dto: CreateAvailabilityDto,
   ): Promise<{ message: string }> {
     const doctor = await this.doctorRepo.findOne({
       where: { id: dto.doctorId },
@@ -137,14 +134,15 @@ export class DoctorsService {
       throw new BadRequestException('Doctor not verified or not found');
     }
 
-    for (const specName of dto.specializations) {
-      const spec = this.specializationRepo.create({
-        name: specName,
-        doctor,
-      });
-      await this.specializationRepo.save(spec);
-    }
+    const availability = this.availabilityRepo.create({
+      day: dto.day,
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+      doctor,
+    });
 
-    return { message: 'Specializations added successfully' };
+    await this.availabilityRepo.save(availability);
+
+    return { message: 'Availability added successfully' };
   }
 }

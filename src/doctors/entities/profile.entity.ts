@@ -4,6 +4,8 @@ import {
   Column,
   OneToOne,
   JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { Doctor } from './doctor.entity';
 
@@ -16,13 +18,16 @@ export class Profile {
   experience: number;
 
   @Column()
-  consultationHours: string;
-
-  @Column({ nullable: true })
   bio: string;
 
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+  // 🔹 1 : 1 relation with Doctor
   @OneToOne(() => Doctor, (doctor) => doctor.profile)
-  @JoinColumn() // FK lives here
+  @JoinColumn()
   doctor: Doctor;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
 }

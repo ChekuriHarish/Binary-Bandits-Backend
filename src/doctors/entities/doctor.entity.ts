@@ -9,7 +9,7 @@ import {
 } from 'typeorm';
 import { Profile } from './profile.entity';
 import { VerificationToken } from './verification-token.entity';
-import { Specialization } from './specialization.entity';
+import { Availability } from './availability.entity';
 
 @Entity('doctors')
 export class Doctor {
@@ -25,17 +25,22 @@ export class Doctor {
   @Column({ default: false })
   isVerified: boolean;
 
-  // 1 : 1
+  // 🔹 Specializations stored as array (NO separate table)
+  @Column('text', { array: true, nullable: true })
+  specializations: string[];
+
+  // 🔹 1 : 1 → Profile
   @OneToOne(() => Profile, (profile) => profile.doctor)
   profile: Profile;
 
-  // 1 : N
+  // 🔹 1 : N → Verification Tokens
   @OneToMany(() => VerificationToken, (token) => token.doctor)
   verificationTokens: VerificationToken[];
 
-  // 1 : N
-  @OneToMany(() => Specialization, (spec) => spec.doctor)
-  specializations: Specialization[];
+  // 🔹 1 : N → Availability
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+  @OneToMany(() => Availability, (availability) => availability.doctor)
+  availabilities: Availability[];
 
   @CreateDateColumn()
   createdAt: Date;

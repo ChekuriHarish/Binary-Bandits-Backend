@@ -8,8 +8,5 @@ export class CreateProfileDto {
   experience: number;
 
   @IsString()
-  consultationHours: string;
-
-  @IsString()
   bio: string;
 }

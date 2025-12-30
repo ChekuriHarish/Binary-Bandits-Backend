@@ -3,7 +3,7 @@ import { DoctorsService } from './doctors.service';
 import { RegisterDoctorDto } from './dto/register-doctor.dto';
 import { VerifyDoctorDto } from './dto/verify-doctor.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
-import { AddSpecializationDto } from './dto/add-specialization.dto';
+import { CreateAvailabilityDto } from './dto/create-availability.dto';
 
 @Controller('doctors')
 export class DoctorsController {
@@ -27,9 +27,9 @@ export class DoctorsController {
     return this.doctorsService.createOrUpdateProfile(dto);
   }
 
-  // 🔹 SPECIALIZATIONS
-  @Post('specializations')
-  addSpecializations(@Body() dto: AddSpecializationDto) {
-    return this.doctorsService.addSpecializations(dto);
+  // 🔹 AVAILABILITY
+  @Post('availability')
+  addAvailability(@Body() dto: CreateAvailabilityDto) {
+    return this.doctorsService.addAvailability(dto);
   }
 }

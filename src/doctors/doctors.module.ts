@@ -5,7 +5,7 @@ import { DoctorsController } from './doctors.controller';
 import { Doctor } from './entities/doctor.entity';
 import { VerificationToken } from './entities/verification-token.entity';
 import { Profile } from './entities/profile.entity';
-import { Specialization } from './entities/specialization.entity';
+import { Availability } from './entities/availability.entity';
 
 @Module({
   imports: [
@@ -13,7 +13,7 @@ import { Specialization } from './entities/specialization.entity';
       Doctor,
       VerificationToken,
       Profile,
-      Specialization,
+      Availability,
     ]),
   ],
   providers: [DoctorsService],
