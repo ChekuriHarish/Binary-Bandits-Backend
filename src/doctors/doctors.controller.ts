@@ -6,6 +6,7 @@ import { CreateProfileDto } from './dto/create-profile.dto';
 import { CreateAvailabilityDto } from './dto/create-availability.dto';
 import { Param } from '@nestjs/common';
 import { Query } from '@nestjs/common';
+import { CreateRecurringAvailabilityDto } from './dto/create-recurring-availability.dto';
 
 @Controller('doctors')
 export class DoctorsController {
@@ -51,5 +52,11 @@ export class DoctorsController {
   @Get(':id/availability')
   checkAvailability(@Param('id') id: string, @Query('date') date: string) {
     return this.doctorsService.checkDoctorAvailability(id, date);
+  }
+
+  // 🔁 RECURRING AVAILABILITY (Week-1 enhancement)
+  @Post('availability/recurring')
+  addRecurringAvailability(@Body() dto: CreateRecurringAvailabilityDto) {
+    return this.doctorsService.addRecurringAvailability(dto);
   }
 }

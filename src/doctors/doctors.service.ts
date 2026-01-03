@@ -10,6 +10,7 @@ import { CreateProfileDto } from './dto/create-profile.dto';
 import { CreateAvailabilityDto } from './dto/create-availability.dto';
 import * as bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
+import { CreateRecurringAvailabilityDto } from './dto/create-recurring-availability.dto';
 
 @Injectable()
 export class DoctorsService {
@@ -230,6 +231,62 @@ export class DoctorsService {
       remainingSlots: availability.capacity,
       startTime: availability.startTime,
       endTime: availability.endTime,
+    };
+  }
+
+  async addRecurringAvailability(
+    dto: CreateRecurringAvailabilityDto,
+  ): Promise<{ message: string; createdSlots: number }> {
+    // 1️⃣ Find doctor
+    const doctor = await this.doctorRepo.findOne({
+      where: { id: dto.doctorId },
+    });
+    if (!doctor || !doctor.isVerified) {
+      throw new BadRequestException('Doctor not verified or not found');
+    }
+
+    // 2️⃣ Date range validation
+    const start = new Date(dto.startDate);
+    const end = new Date(dto.endDate);
+
+    if (start > end) {
+      throw new BadRequestException('startDate cannot be after endDate');
+    }
+
+    // 3️⃣ Normalize days
+    const allowedDays = dto.days.map((d) => d.toUpperCase());
+    const DAY_MAP = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const availabilities: Availability[] = [];
+
+    // 4️⃣ Loop through dates
+    for (
+      let date = new Date(start);
+      date <= end;
+      date.setDate(date.getDate() + 1)
+    ) {
+      const dayName = DAY_MAP[date.getDay()];
+      if (allowedDays.includes(dayName)) {
+        const availability = this.availabilityRepo.create({
+          date: date.toISOString().split('T')[0], // YYYY-MM-DD
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+          capacity: dto.capacity,
+          doctor,
+        });
+        availabilities.push(availability);
+      }
+    }
+
+    // 5️⃣ Save all
+    if (availabilities.length === 0) {
+      throw new BadRequestException(
+        'No availability generated for given input',
+      );
+    }
+    await this.availabilityRepo.save(availabilities);
+    return {
+      message: 'Recurring availability created successfully',
+      createdSlots: availabilities.length,
     };
   }
 }
