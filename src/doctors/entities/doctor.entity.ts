@@ -10,6 +10,8 @@ import {
 import { Profile } from './profile.entity';
 import { VerificationToken } from './verification-token.entity';
 import { Availability } from './availability.entity';
+import { Appointment } from '../../appointments/entities/appointment.entity';
+import { Slot } from '../../appointments/entities/slot.entity';
 
 @Entity('doctors')
 export class Doctor {
@@ -25,22 +27,24 @@ export class Doctor {
   @Column({ default: false })
   isVerified: boolean;
 
-  //  Specializations stored as array (NO separate table)
   @Column('text', { array: true, nullable: true })
   specializations: string[];
 
-  //  1 : 1 → Profile
   @OneToOne(() => Profile, (profile) => profile.doctor)
   profile: Profile;
 
-  //  1 : N → Verification Tokens
   @OneToMany(() => VerificationToken, (token) => token.doctor)
   verificationTokens: VerificationToken[];
 
-  //  1 : N → Availability
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
   @OneToMany(() => Availability, (availability) => availability.doctor)
   availabilities: Availability[];
+
+  // 🔥 THIS MUST MATCH Appointment ENTITY
+  @OneToMany(() => Appointment, (appointment) => appointment.doctor)
+  appointments: Appointment[];
+
+  @OneToMany(() => Slot, (slot) => slot.doctor)
+  slots: Slot[];
 
   @CreateDateColumn()
   createdAt: Date;
