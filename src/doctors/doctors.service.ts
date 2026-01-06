@@ -1,16 +1,24 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import * as bcrypt from 'bcrypt';
+import { v4 as uuidv4 } from 'uuid';
+
 import { Doctor } from './entities/doctor.entity';
 import { VerificationToken } from './entities/verification-token.entity';
 import { Profile } from './entities/profile.entity';
 import { Availability } from './entities/availability.entity';
+
 import { RegisterDoctorDto } from './dto/register-doctor.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
-import { CreateAvailabilityDto } from './dto/create-availability.dto';
-import * as bcrypt from 'bcrypt';
-import { v4 as uuidv4 } from 'uuid';
+import {
+  CreateAvailabilityDto,
+  SchedulingType,
+} from './dto/create-availability.dto';
 import { CreateRecurringAvailabilityDto } from './dto/create-recurring-availability.dto';
+
+import { Slot } from '../appointments/entities/slot.entity';
+import { Time } from '../appointments/entities/time.entity';
 
 @Injectable()
 export class DoctorsService {
@@ -26,82 +34,78 @@ export class DoctorsService {
 
     @InjectRepository(Availability)
     private readonly availabilityRepo: Repository<Availability>,
+
+    @InjectRepository(Slot)
+    private readonly slotRepo: Repository<Slot>,
+
+    @InjectRepository(Time)
+    private readonly timeRepo: Repository<Time>,
   ) {}
 
-  //  REGISTER DOCTOR
-  async register(dto: RegisterDoctorDto): Promise<{ message: string }> {
-    const existingDoctor = await this.doctorRepo.findOne({
+  // REGISTER DOCTOR
+  async register(dto: RegisterDoctorDto) {
+    const exists = await this.doctorRepo.findOne({
       where: { email: dto.email },
     });
+    if (exists) throw new BadRequestException('Doctor already exists');
 
-    if (existingDoctor) {
-      throw new BadRequestException('Doctor already exists');
-    }
+    const doctor = await this.doctorRepo.save(
+      this.doctorRepo.create({
+        email: dto.email,
+        password: await bcrypt.hash(dto.password, 10),
+        isVerified: false,
+        specializations: [],
+      }),
+    );
 
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
-
-    const doctor = this.doctorRepo.create({
-      email: dto.email,
-      password: hashedPassword,
-      isVerified: false,
-      specializations: [],
-    });
-
-    await this.doctorRepo.save(doctor);
-
-    const token = this.tokenRepo.create({
-      token: uuidv4(),
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      isUsed: false,
-      doctor,
-    });
-
-    await this.tokenRepo.save(token);
+    await this.tokenRepo.save(
+      this.tokenRepo.create({
+        token: uuidv4(),
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        isUsed: false,
+        doctor,
+      }),
+    );
 
     return {
-      message: 'Doctor registered successfully. Please verify your account.',
+      success: true,
+      message: 'Doctor registered successfully',
+      data: doctor,
     };
   }
 
-  //  VERIFY DOCTOR
-  async verifyDoctor(tokenValue: string): Promise<{ message: string }> {
+  // VERIFY DOCTOR
+  async verifyDoctor(tokenValue: string) {
     const token = await this.tokenRepo.findOne({
       where: { token: tokenValue },
       relations: ['doctor'],
     });
 
-    if (!token) {
-      throw new BadRequestException('Invalid verification token');
-    }
-
-    if (token.isUsed) {
-      throw new BadRequestException('Token already used');
-    }
-
-    if (token.expiresAt < new Date()) {
+    if (!token) throw new BadRequestException('Invalid token');
+    if (token.isUsed) throw new BadRequestException('Token already used');
+    if (token.expiresAt < new Date())
       throw new BadRequestException('Token expired');
-    }
 
-    token.doctor.isVerified = true;
     token.isUsed = true;
+    token.doctor.isVerified = true;
 
-    await this.doctorRepo.save(token.doctor);
+    const doctor = await this.doctorRepo.save(token.doctor);
     await this.tokenRepo.save(token);
 
-    return { message: 'Doctor verified successfully' };
+    return {
+      success: true,
+      message: 'Doctor verified successfully',
+      data: doctor,
+    };
   }
 
-  //  CREATE / UPDATE PROFILE
-  async createOrUpdateProfile(
-    dto: CreateProfileDto,
-  ): Promise<{ message: string }> {
+  // CREATE / UPDATE PROFILE
+  async createOrUpdateProfile(dto: CreateProfileDto) {
     const doctor = await this.doctorRepo.findOne({
       where: { id: dto.doctorId },
     });
-
-    if (!doctor || !doctor.isVerified) {
-      throw new BadRequestException('Doctor not verified or not found');
-    }
+    if (!doctor || !doctor.isVerified)
+      throw new BadRequestException('Doctor not verified');
 
     let profile = await this.profileRepo.findOne({
       where: { doctor: { id: doctor.id } },
@@ -109,184 +113,241 @@ export class DoctorsService {
     });
 
     if (!profile) {
-      profile = this.profileRepo.create({
-        experience: dto.experience,
-        bio: dto.bio,
-        doctor,
-      });
+      profile = this.profileRepo.create({ ...dto, doctor });
     } else {
       profile.experience = dto.experience;
       profile.bio = dto.bio;
     }
 
-    await this.profileRepo.save(profile);
-    return { message: 'Profile saved successfully' };
+    const saved = await this.profileRepo.save(profile);
+
+    return {
+      success: true,
+      message: 'Profile saved successfully',
+      data: saved,
+    };
   }
 
-  //  ADD AVAILABILITY
-  async addAvailability(
-    dto: CreateAvailabilityDto,
-  ): Promise<{ message: string }> {
+  // ADD AVAILABILITY (STREAM / WAVE)
+  async addAvailability(dto: CreateAvailabilityDto) {
     const doctor = await this.doctorRepo.findOne({
       where: { id: dto.doctorId },
     });
-
     if (!doctor || !doctor.isVerified) {
-      throw new BadRequestException('Doctor not verified or not found');
+      throw new BadRequestException('Doctor not verified');
     }
 
-    const availability = this.availabilityRepo.create({
-      date: dto.date,
-      startTime: dto.startTime,
-      endTime: dto.endTime,
-      capacity: dto.capacity,
-      doctor,
-    });
+    const schedulingType = dto.schedulingType ?? SchedulingType.STREAM;
 
-    await this.availabilityRepo.save(availability);
+    const availability = await this.availabilityRepo.save(
+      this.availabilityRepo.create({
+        date: dto.date,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        capacity: dto.capacity,
+        schedulingType,
+        doctor,
+      }),
+    );
 
-    return { message: 'Availability added successfully' };
+    const result =
+      schedulingType === SchedulingType.STREAM
+        ? await this.generateStreamSlots({
+            doctor,
+            date: dto.date,
+            startTime: dto.startTime,
+            endTime: dto.endTime,
+          })
+        : await this.generateWaveSlots({
+            doctor,
+            date: dto.date,
+            startTime: dto.startTime,
+            endTime: dto.endTime,
+            totalCapacity: dto.capacity,
+          });
+
+    return {
+      success: true,
+      schedulingType,
+      date: availability.date,
+      capacity: availability.capacity,
+      times: result.times.map((t) => t.time),
+    };
   }
 
-  //  GET ALL VERIFIED DOCTORS
+  // STREAM SLOT + TIME GENERATION
+  private async generateStreamSlots(input: {
+    doctor: Doctor;
+    date: string;
+    startTime: string;
+    endTime: string;
+  }) {
+    const INTERVAL_MIN = 15;
+
+    const start = this.toMinutes(input.startTime);
+    const end = this.toMinutes(input.endTime);
+
+    if (start >= end) {
+      throw new BadRequestException('Invalid time range');
+    }
+
+    const slot = await this.slotRepo.save(
+      this.slotRepo.create({
+        doctor: input.doctor,
+        date: input.date,
+        capacity: 999,
+      }),
+    );
+
+    const times: Time[] = [];
+    let current = start;
+
+    while (current < end) {
+      times.push(
+        this.timeRepo.create({
+          slot,
+          time: this.fromMinutes(current),
+          isAvailable: true,
+        }),
+      );
+      current += INTERVAL_MIN;
+    }
+
+    const savedTimes = await this.timeRepo.save(times);
+
+    return {
+      slots: [slot],
+      times: savedTimes,
+    };
+  }
+
+  // WAVE SLOT + TIME GENERATION
+  private async generateWaveSlots(input: {
+    doctor: Doctor;
+    date: string;
+    startTime: string;
+    endTime: string;
+    totalCapacity: number;
+  }) {
+    const SLOT_MIN = 60;
+    const PER_WAVE = 5;
+
+    let remaining = input.totalCapacity;
+    let current = this.toMinutes(input.startTime);
+    const end = this.toMinutes(input.endTime);
+
+    const slots: Slot[] = [];
+    const times: Time[] = [];
+
+    while (current + SLOT_MIN <= end && remaining > 0) {
+      const cap = Math.min(PER_WAVE, remaining);
+
+      const slot = await this.slotRepo.save(
+        this.slotRepo.create({
+          doctor: input.doctor,
+          date: input.date,
+          capacity: cap,
+        }),
+      );
+
+      const time = await this.timeRepo.save(
+        this.timeRepo.create({
+          slot,
+          time: this.fromMinutes(current),
+          isAvailable: true,
+        }),
+      );
+
+      slots.push(slot);
+      times.push(time);
+
+      remaining -= cap;
+      current += SLOT_MIN;
+    }
+
+    return { slots, times };
+  }
+
+  // HELPERS
+  private toMinutes(t: string): number {
+    const [h, m] = t.split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  private fromMinutes(m: number): string {
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(
+      m % 60,
+    ).padStart(2, '0')}`;
+  }
+
+  // GETTERS
   async getAllDoctors() {
     const doctors = await this.doctorRepo.find({
       where: { isVerified: true },
       relations: ['profile', 'availabilities'],
-      order: { createdAt: 'DESC' },
     });
 
-    return doctors.map((doctor) => ({
-      id: doctor.id,
-      email: doctor.email,
-      specializations: doctor.specializations,
-      profile: doctor.profile
-        ? {
-            experience: doctor.profile.experience,
-            bio: doctor.profile.bio,
-          }
-        : null,
-      availabilities: doctor.availabilities.map((a) => ({
-        date: a.date,
-        startTime: a.startTime,
-        endTime: a.endTime,
-        capacity: a.capacity,
-      })),
-    }));
+    return { success: true, data: doctors };
   }
 
-  //  GET DOCTOR BY ID
   async getDoctorById(id: string) {
     const doctor = await this.doctorRepo.findOne({
       where: { id, isVerified: true },
       relations: ['profile', 'availabilities'],
     });
+    if (!doctor) throw new BadRequestException('Doctor not found');
 
-    if (!doctor) {
-      throw new BadRequestException('Doctor not found or not verified');
-    }
-
-    return {
-      id: doctor.id,
-      email: doctor.email,
-      specializations: doctor.specializations,
-      profile: doctor.profile
-        ? {
-            experience: doctor.profile.experience,
-            bio: doctor.profile.bio,
-          }
-        : null,
-      availabilities: doctor.availabilities.map((a) => ({
-        date: a.date,
-        startTime: a.startTime,
-        endTime: a.endTime,
-        capacity: a.capacity,
-      })),
-    };
+    return { success: true, data: doctor };
   }
 
-  //  CHECK DOCTOR AVAILABILITY (capacity based)
   async checkDoctorAvailability(doctorId: string, date: string) {
     const availability = await this.availabilityRepo.findOne({
-      where: {
-        doctor: { id: doctorId },
-        date,
-      },
-      relations: ['doctor'],
+      where: { doctor: { id: doctorId }, date },
     });
-    if (!availability) {
-      return {
-        available: false,
-        message: 'Doctor not available on this date',
-      };
-    }
-    if (availability.capacity <= 0) {
-      return {
-        available: false,
-        message: 'Slots are full for this date',
-      };
-    }
+
     return {
-      available: true,
-      remainingSlots: availability.capacity,
-      startTime: availability.startTime,
-      endTime: availability.endTime,
+      success: true,
+      available: !!availability && availability.capacity > 0,
+      data: availability ?? null,
     };
   }
 
-  async addRecurringAvailability(
-    dto: CreateRecurringAvailabilityDto,
-  ): Promise<{ message: string; createdSlots: number }> {
-    // 1️⃣ Find doctor
+  async addRecurringAvailability(dto: CreateRecurringAvailabilityDto) {
     const doctor = await this.doctorRepo.findOne({
       where: { id: dto.doctorId },
     });
-    if (!doctor || !doctor.isVerified) {
-      throw new BadRequestException('Doctor not verified or not found');
-    }
+    if (!doctor || !doctor.isVerified)
+      throw new BadRequestException('Doctor not verified');
 
-    // 2️⃣ Date range validation
-    const start = new Date(dto.startDate);
-    const end = new Date(dto.endDate);
+    const days = dto.days.map((d) => d.toUpperCase());
+    const MAP = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-    if (start > end) {
-      throw new BadRequestException('startDate cannot be after endDate');
-    }
+    const result: Availability[] = [];
 
-    // 3️⃣ Normalize days
-    const allowedDays = dto.days.map((d) => d.toUpperCase());
-    const DAY_MAP = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const availabilities: Availability[] = [];
-
-    // 4️⃣ Loop through dates
     for (
-      let date = new Date(start);
-      date <= end;
-      date.setDate(date.getDate() + 1)
+      let d = new Date(dto.startDate);
+      d <= new Date(dto.endDate);
+      d.setDate(d.getDate() + 1)
     ) {
-      const dayName = DAY_MAP[date.getDay()];
-      if (allowedDays.includes(dayName)) {
-        const availability = this.availabilityRepo.create({
-          date: date.toISOString().split('T')[0], // YYYY-MM-DD
-          startTime: dto.startTime,
-          endTime: dto.endTime,
-          capacity: dto.capacity,
-          doctor,
-        });
-        availabilities.push(availability);
+      if (days.includes(MAP[d.getDay()])) {
+        result.push(
+          this.availabilityRepo.create({
+            date: d.toISOString().split('T')[0],
+            startTime: dto.startTime,
+            endTime: dto.endTime,
+            capacity: dto.capacity,
+            doctor,
+          }),
+        );
       }
     }
 
-    // 5️⃣ Save all
-    if (availabilities.length === 0) {
-      throw new BadRequestException(
-        'No availability generated for given input',
-      );
-    }
-    await this.availabilityRepo.save(availabilities);
+    const saved = await this.availabilityRepo.save(result);
+
     return {
-      message: 'Recurring availability created successfully',
-      createdSlots: availabilities.length,
+      success: true,
+      created: saved.length,
+      data: saved,
     };
   }
 }

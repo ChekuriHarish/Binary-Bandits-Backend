@@ -13,14 +13,14 @@ export class Appointment {
   id: string;
 
   @Column({ type: 'date' })
-  appointmentDate: string; // YYYY-MM-DD
+  appointmentDate: string;
 
   @Column({
     type: 'enum',
     enum: AppointmentStatus,
     default: AppointmentStatus.SCHEDULED,
   })
-  status: AppointmentStatus; // ✅ FIXED
+  status: AppointmentStatus;
 
   @ManyToOne(() => Doctor, (doctor) => doctor.appointments, {
     onDelete: 'CASCADE',

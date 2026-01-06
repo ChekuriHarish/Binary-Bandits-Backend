@@ -7,6 +7,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { Profile } from './profile.entity';
 import { VerificationToken } from './verification-token.entity';
 import { Availability } from './availability.entity';
@@ -21,6 +22,7 @@ export class Doctor {
   @Column({ unique: true })
   email: string;
 
+  @Exclude()
   @Column()
   password: string;
 
@@ -39,7 +41,6 @@ export class Doctor {
   @OneToMany(() => Availability, (availability) => availability.doctor)
   availabilities: Availability[];
 
-  // 🔥 THIS MUST MATCH Appointment ENTITY
   @OneToMany(() => Appointment, (appointment) => appointment.doctor)
   appointments: Appointment[];
 

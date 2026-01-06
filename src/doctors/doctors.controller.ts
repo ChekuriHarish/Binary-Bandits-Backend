@@ -39,12 +39,14 @@ export class DoctorsController {
   //  GET ALL DOCTORS
   @Get()
   getAllDoctors() {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
     return this.doctorsService.getAllDoctors();
   }
 
   //  GET DOCTOR BY ID
   @Get(':id')
   getDoctorById(@Param('id') id: string) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return this.doctorsService.getDoctorById(id);
   }
 
@@ -54,7 +56,7 @@ export class DoctorsController {
     return this.doctorsService.checkDoctorAvailability(id, date);
   }
 
-  // 🔁 RECURRING AVAILABILITY (Week-1 enhancement)
+  //  RECURRING AVAILABILITY
   @Post('availability/recurring')
   addRecurringAvailability(@Body() dto: CreateRecurringAvailabilityDto) {
     return this.doctorsService.addRecurringAvailability(dto);

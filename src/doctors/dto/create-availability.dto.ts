@@ -1,10 +1,21 @@
-import { IsString, IsUUID, IsInt, Min } from 'class-validator';
+import {
+  IsString,
+  IsUUID,
+  IsInt,
+  Min,
+  IsEnum,
+  IsOptional,
+} from 'class-validator';
+
+export enum SchedulingType {
+  STREAM = 'STREAM',
+  WAVE = 'WAVE',
+}
 
 export class CreateAvailabilityDto {
   @IsUUID()
   doctorId: string;
 
-  // Custom date (YYYY-MM-DD)
   @IsString()
   date: string;
 
@@ -14,8 +25,11 @@ export class CreateAvailabilityDto {
   @IsString()
   endTime: string;
 
-  // Daily patient limit
   @IsInt()
   @Min(1)
   capacity: number;
+
+  @IsOptional()
+  @IsEnum(SchedulingType)
+  schedulingType?: SchedulingType;
 }

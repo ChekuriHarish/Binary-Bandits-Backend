@@ -13,8 +13,7 @@ export class Time {
   slot: Slot;
 
   @Column()
-  time: string; // ex: "09:00 AM"
-
+  time: string;
   @Column({ default: true })
   isAvailable: boolean;
 }

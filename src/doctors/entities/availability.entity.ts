@@ -8,12 +8,16 @@ import {
 } from 'typeorm';
 import { Doctor } from './doctor.entity';
 
+export enum SchedulingType {
+  STREAM = 'STREAM',
+  WAVE = 'WAVE',
+}
+
 @Entity('availabilities')
 export class Availability {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  //  Custom date (ex: 2025-02-10)
   @Column()
   date: string;
 
@@ -23,11 +27,16 @@ export class Availability {
   @Column()
   endTime: string;
 
-  //  Daily patient limit
   @Column()
   capacity: number;
 
-  //  Many availabilities belong to one doctor
+  @Column({
+    type: 'enum',
+    enum: SchedulingType,
+    default: SchedulingType.STREAM,
+  })
+  schedulingType: SchedulingType;
+
   @ManyToOne(() => Doctor, (doctor) => doctor.availabilities, {
     onDelete: 'CASCADE',
   })
